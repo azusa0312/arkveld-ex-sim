@@ -1,345 +1,308 @@
 /* =====================================================================
  * 突進類機制：
  *   鎖刃飛翔突進【護龍共振 白線／龍閃 紅線】＋白光／龍光（兩組分攤）
- *   黃圈＋鎖哭龍閃（放兩次圈＋往前推進的直線）
- *   突進＆龍閃 ×3（三連突進 → 圓形 → 環形）
- *   鎖哭龍閃・改（十字 → 直線往外 → 往回 → 十字）
+ *   黃圈＋鎖哭龍閃（一起放一次圈＋往前推進的 5 格直線）
+ *   突進＆龍閃 ×3（三連突進，每個落點往外擴散 4 次）
+ *   鎖哭龍閃・改（十字 → 直線推出去 → 推回來 → 再推出去，中間夾鎖刃敲打 ×2）
  * ===================================================================== */
 
 /* ---------- 鎖刃飛翔突進＋白光／龍光 ---------- */
-let siegeFromN = true; // 第一次從北邊衝到南邊，之後交替
-const GRP_OFF = { MT: [0, 0], H1: [0.9, 0.9], D1: [-0.9, 0.9], D2: [0, -1.1] };
-function grpOff(m) {
-  const k = { ST: 'MT', H2: 'H1', D3: 'D1', D4: 'D2' }[m.id] || m.id;
-  return GRP_OFF[k];
-}
-function siegeflight(next) {
-  const color = variant('lineVar', ['W', 'R']);
-  const fromN = siegeFromN;
-  siegeFromN = !siegeFromN;
-  const S = fromN ? P(0, -18) : P(0, 18),
+const DASH_HW = 4, // 突進路線半寬
+  WHITE_HW = 8, // 白線變粗後的半寬
+  RED_SAFE = 2; // 紅線中間安全直線的半寬
+let siegeColor = null; // 第一次的顏色；第二次一定是另一種
+const GRP_OFF = { MT: [0.8, 0], H1: [-0.4, 0.7], D1: [-0.4, -0.7], D2: [0.2, 0] }; // [沿線, 離線]
+const grpOff = (m) => GRP_OFF[{ ST: 'MT', H2: 'H1', D3: 'D1', D4: 'D2' }[m.id] || m.id];
+// second：第二次（從南邊衝回北邊，顏色和第一次相反）
+function siegeflight(next, second) {
+  homeBase = 'N';
+  const color = second && siegeColor ? (siegeColor === 'W' ? 'R' : 'W') : variant('lineVar', ['W', 'R']);
+  siegeColor = second ? null : color;
+  const S = second ? P(0, 18) : P(0, -18),
     E = { x: -S.x, z: -S.z };
   placeBoss(S.x, S.z, faceTo(S, E));
   setArmUp(null);
   const F = norm(sub(E, S)),
     V = bRight();
-  const uv = (u, v) => ({ x: F.x * u + V.x * v, z: F.z * u + V.z * v });
+  // u：從王的起點沿線往前幾公尺；v：往王的右手側幾公尺
+  const uv = (u, v, m) => {
+    const [du, dv] = m ? grpOff(m) : [0, 0];
+    return { x: S.x + F.x * (u + du) + V.x * (v + dv), z: S.z + F.z * (u + du) + V.z * (v + dv) };
+  };
   const white = color === 'W';
+  const T1 = isP2 ? 5.5 : 6.5,
+    T2 = T1 + 3.5;
   const hb = byId('H1'),
     hs = byId('H2');
   stackMark(hb, '#fff6c8', white ? '白光' : '龍光');
   stackMark(hs, '#fff6c8', white ? '白光' : '龍光');
   setCast(
     '鎖刃飛翔突進',
-    white ? '地上白線【護龍共振】：線的兩側之後會變粗爆炸 → 站線外分攤' : '地上紅線【龍閃】：兩側爆炸，只有中間直線安全',
-    5,
+    white ? '白線【護龍共振】：線會變粗爆炸 → 離線 8 公尺以上分攤' : '紅線【龍閃】：兩側爆炸 → 進中間直線裡分攤',
+    T1,
   );
-  advice = white
-    ? '先到王的右手側（面向王時的左邊）。突進後 MT 組在靠近王的那端、ST 組在遠端，各自分攤（站白線外）。'
-    : '先到王的右手側等突進（別站線上）。突進後全員進中間的直線內，MT 組靠王、ST 組遠離王分攤。';
+  advice = `先到王的右手側（面向王時的左邊）等突進。突進後 MT 組在王身邊、ST 組在場地中段分攤，${
+    white ? '兩組都離白線遠一點。' : '兩組都要走進中間的直線裡。'
+  }`;
   const lineCol = white ? 0xffffff : 0xff3a2a;
-  const tele = omen(lineMesh(S, F, 36, 0.4, lineCol, 0.85), 8);
-  // 突進前：王的右手側；MT 組靠終點，ST 組靠起點
-  const pre = (m) => add(uv(m.grp === 'M' ? 6 : -7, 7), P(...grpOff(m)));
-  const post = (m) => add(uv(m.grp === 'M' ? 9 : -8, white ? 7 : 0), P(...grpOff(m)));
-  setPlan(pre);
+  const tele = omen(lineMesh(add(S, F, -2), F, 42, 0.4, lineCol, 0.85), T2 + 0.1);
+  const lane = omen(lineMesh(add(S, F, -2), F, 42, DASH_HW, 0xff5a3a, 0.22), T1 + 0.1);
+  // MT 組要走到王的終點那端，路程長：突進前 2 秒先沿著線的外側跑過去
+  let ph = 0;
+  setPlan((m) => {
+    const mg = m.grp === 'M';
+    if (ph === 2 && !white) return uv(mg ? 31 : 18.5, 0, m);
+    if (ph === 0) return mg ? uv(6, 9.8, m) : uv(18.5, 13.5, m);
+    return mg ? uv(31, 10, m) : uv(18.5, 13.5, m);
+  });
   const t0 = t;
-  at(t0 + 5, () => {
+  at(t0 + T1 - 2, () => (ph = 1));
+  at(t0 + T1 - 0.45, () => state === 'running' && dashBoss(E.x, E.z, 0.45, faceTo(E, P(0, 0))));
+  at(t0 + T1, () => {
     if (state !== 'running') return;
-    dashBoss(E.x, E.z, 0.5, faceTo(E, P(0, 0)));
-    if (!white) setPlan(post, 0.15);
-  });
-  at(t0 + 5.5, () => {
-    if (state !== 'running') return;
-    strongFlash(lineMesh(S, F, 36, 2.5, 0xffe0d0, 0.5));
+    removeFx(lane);
+    strongFlash(lineMesh(add(S, F, -2), F, 42, DASH_HW, 0xffe0d0, 0.5));
     judge('鎖刃飛翔突進', (m) =>
-      inLine(m, S, F, 36, 2.5) ? `${who(m)} 站在突進路線上（${where(m)}）：先站在線的旁邊等王衝過去。` : '',
+      inLine(m, S, F, 40, DASH_HW) ? `${who(m)} 站在突進路線上（${where(m)}）：先站在線的旁邊，等王衝過去。` : '',
     );
+    ph = 2;
   });
-  if (white) at(t0 + 5.5, () => setPlan(post, 0.1));
-  const band = white ? 5 : 2.5;
-  const warn = () =>
+  const o2 = add(S, F, -2);
+  const shape = (op) =>
     white
-      ? omen(lineMesh(S, F, 36, band, 0xffffff, 0.3), 2.1)
-      : omen(
-          new T.Group().add(
-            lineMesh(add(S, V, band + 10), F, 36, 10, 0xff3a2a, 0.3),
-            lineMesh(add(S, V, -band - 10), F, 36, 10, 0xff3a2a, 0.3),
-          ),
-          2.1,
+      ? lineMesh(o2, F, 42, WHITE_HW, 0xffffff, op)
+      : new T.Group().add(
+          lineMesh(add(o2, V, RED_SAFE + 9), F, 42, 9, 0xff3a2a, op),
+          lineMesh(add(o2, V, -RED_SAFE - 9), F, 42, 9, 0xff3a2a, op),
         );
   let w2;
-  at(t0 + 5.6, () => state === 'running' && (w2 = warn()));
-  at(t0 + 7.6, () => {
+  at(t0 + T1 + 0.5, () => state === 'running' && (w2 = omen(shape(0.28), 3.1)));
+  at(t0 + T2, () => {
     if (state !== 'running') return;
     removeFx(tele);
     if (w2) removeFx(w2);
-    const hit = (m) => {
+    strongFlash(shape(0.5));
+    const ok = judge(white ? '護龍共振（白線變粗）' : '龍閃（兩側爆炸）', (m) => {
       const v = Math.abs(dot(sub(m, S), V));
-      return white ? v < band : v > band;
-    };
-    if (white) strongFlash(lineMesh(S, F, 36, band, 0xffffff, 0.5));
-    else {
-      strongFlash(lineMesh(add(S, V, band + 10), F, 36, 10, 0xff3a2a, 0.5));
-      strongFlash(lineMesh(add(S, V, -band - 10), F, 36, 10, 0xff3a2a, 0.5));
-    }
-    const ok = judge(white ? '護龍共振（白線變粗）' : '龍閃（兩側爆炸）', (m) =>
-      hit(m)
-        ? white
-          ? `${who(m)} 站在白線的範圍內（${where(m)}）：白線會變粗，要站在線外分攤。`
-          : `${who(m)} 站在中間直線外（${where(m)}）：紅線時只有中間的直線內安全。`
-        : '',
-    );
+      if (white && v < WHITE_HW) return `${who(m)} 離白線太近（${where(m)}）：白線會變粗，要離線 ${WHITE_HW} 公尺以上分攤。`;
+      if (!white && v > RED_SAFE) return `${who(m)} 站在中間直線外（${where(m)}）：紅線時只有中間那一條安全。`;
+      return '';
+    });
     if (!ok || !resolveStacks(white ? '白光（分攤）' : '龍光（分攤）', [hb, hs], 4)) return;
     next();
   });
 }
 
-/* ---------- 黃圈＋鎖哭龍閃 ---------- */
-// 第一次放圈位置（u = 王前方距離、v = 王右手側距離）與第二次位置
-const RATTLE_A = { MT: [6, -3], ST: [6, 3], D1: [6, -9], D2: [6, 9], H1: [14, -3], H2: [14, 3], D3: [14, -9], D4: [14, 9] };
-const RATTLE_B = { MT: [2, -6], ST: [2, 0], D1: [2, -12], D2: [2, 6], H1: [18, 0], H2: [18, 6], D3: [18, -6], D4: [18, 12] };
+/* ---------- 黃圈＋鎖哭龍閃 ----------
+ * 王剛從北邊衝到南邊，直線從王那端往北推：每格深 8 公尺、共 5 格、每 2.6 秒推一格。
+ * 全員聚在第二格靠近第一格的地方一起放黃圈，第一格炸完就走進去。 */
 function rattle(next) {
-  placeBoss(0, -16, 180);
+  homeBase = 'N';
+  placeBoss(0, 18, 0);
   setArmUp(null);
-  setCast('鎖哭龍閃', '腳下黃圈 ×2 → 王前方的直線一格一格往前推', 5);
-  advice = '散開放兩次黃圈（放完就走）；直線推過來時，等前一格打完就走進去。';
-  const b0 = { ...bossSt };
-  const L = (uv) => local(uv[0], uv[1], b0);
-  setPlan((m) => L(RATTLE_A[m.id]));
-  const t0 = t;
-  puddles(t0 + 5, 1.2, '黃圈（第一次）');
-  at(t0 + 5.05, () => state === 'running' && setPlan((m) => L(RATTLE_B[m.id]), 0.1));
-  puddles(t0 + 7.4, 1.2, '黃圈（第二次）');
-  // 直線：每 1.1 秒往前 4 公尺，厚 4 公尺，橫跨整個場地
-  const F = dirOf(180);
-  let lastU = null;
-  // 第二次放圈後：沿自己那一條（v 不變）走到 u = 5 等；之後永遠站在「剛打完的那一格」
-  at(t0 + 7.45, () => {
+  const PRE = 3; // 集合時間
+  const F = dirOf(0),
+    R = dirOf(90),
+    o = P(0, 20); // 第一格從場邊開始
+  const at_ = (u, m) => add(add(o, F, u), dirOf(ROLE_IDS.indexOf(m.id) * 45), 0.7);
+  setCast('鎖哭龍閃', '腳下黃圈 ＋ 直線一格一格往前推（共 5 格）', PRE);
+  advice = '全員在第二格靠近王的邊緣集合，一起放黃圈；第一格炸完馬上走進去。';
+  let ph = 0;
+  setPlan((m) => at_(ph ? 2.7 : 10.4, m));
+  const t1 = t + PRE;
+  puddles(t1, 5, '黃圈');
+  at(t1, () => {
     if (state !== 'running') return;
-    setPlan((m) => L([lastU === null ? 5 : lastU, RATTLE_B[m.id][1]]), 0.1);
+    setCast('鎖哭龍閃', '直線從王腳下開始推 → 炸完的那一格變安全', 5);
+    omen(floatLabel('➜', '#ffd0b0', 0, 14, 2.5, 1.6), 2.5);
   });
-  const N = 8,
-    start = t0 + 9.8;
-  for (let k = 0; k < N; k++) {
-    const u = 2 + 4 * k;
-    const o = local(u, -25, b0);
-    const R = dirOf(b0.face + 90);
-    at(start + 1.1 * k - 1.0, () => state === 'running' && omen(lineMesh(o, R, 50, 2, 0xff6a3a, 0.3), 1.05));
-    at(start + 1.1 * k, () => {
+  for (let k = 0; k < 5; k++) {
+    const when = t1 + 2.5 + 2.6 * k,
+      u = 8 * k + 4;
+    const mesh = (op) => lineMesh(add(add(o, F, u), R, -25), R, 50, 4, 0xff6a3a, op);
+    at(k ? when - 2.6 : t1, () => state === 'running' && omen(mesh(0.3), k ? 2.65 : 2.55));
+    at(when, () => {
       if (state !== 'running') return;
-      const c = local(u, -25, b0);
-      strongFlash(lineMesh(c, R, 50, 2, 0xff6a3a, 0.55));
-      const ok = judge('鎖哭龍閃', (m) => {
-        const mu = dot(sub(m, b0), F);
-        return Math.abs(mu - u) < 2
-          ? `${who(m)} 被往前推的直線打到（${where(m)}）：等前一格打完就走進去（往王的方向穿過）。`
-          : '';
-      });
+      strongFlash(mesh(0.55));
+      const ok = judge('鎖哭龍閃', (m) =>
+        Math.abs(dot(sub(m, o), F) - u) < 4
+          ? `${who(m)} 被往前推的直線打到（${where(m)}）：等第一格炸完，就往王的方向走進去。`
+          : '',
+      );
       if (!ok) return;
-      lastU = u;
-      if (k === N - 1) next();
+      if (k === 0) ph = 1;
+      if (k === 3) next(); // 最後一格在最北邊，和下一個讀條重疊
     });
   }
 }
 
 /* ---------- 突進＆龍閃 ×3 ----------
- * 王連續突進到 3 個落點；每個落點在王衝到後依序擴散 3 次：圓形 → 環形 → 更大的環形（一次比一次大）。
- * 3 個落點的時間錯開，範圍會交錯，解法是「走進剛炸完的位置」。
- * 安全路線用 planRoute 在網格上找（每一波都在範圍外、兩波之間走得到），NPC 和提示圈都照這條路線走。 */
+ * 王從北邊場邊出發，三個落點離場中 14 公尺、互相間隔 120 度：南 → 西北 → 東北（或左右鏡像）。
+ * 每個落點 1.4 秒後開始擴散 4 次（每 2 秒一次）。攻略走法：先在第三個落點的圓外面等，第三個圓炸完走進去，
+ * 再往三個圓的交界走；planPath 依實際判定時間算出每一步的位置。 */
 const RUSH_RINGS = [
-  [0, 7], // 第 1 次：圓形
-  [7, 14], // 第 2 次：環形
-  [14, 26], // 第 3 次：更大的環形（一路打到場邊外，影片裡沒有安全的角落）
+  [0, 8],
+  [8, 14],
+  [14, 20],
+  [20, 26],
 ];
-const RUSH_GAP = 1.6; // 每次突進、每次擴散的間隔（秒）
+const RUSH_HW = 6;
 function rush(next) {
+  homeBase = 'N';
   const mir = variant('rushVar', ['A', 'B']) === 'B' ? -1 : 1;
   const S = P(0, -18);
   placeBoss(S.x, S.z, 180);
   setArmUp(null);
-  const pts = [P(-7 * mir, 5), P(9 * mir, -8), P(8 * mir, 9)];
-  setCast('突進＆龍閃', '三連突進：每個落點擴散 3 次（圓形 → 環形 → 更大的環形）', 4);
-  advice = '跟著提示走：每一波都走進「剛炸完的位置」，圓炸完就走進圓心，環炸完再往環裡走。';
-  const t0 = t;
-  const T1 = t0 + 4;
-  // 所有判定：突進（路線＋落點圓形由第 1 次擴散代表）與擴散
-  const blasts = []; // { at, test(p, margin), mesh(op), name }
+  const pts = [P(0, 14), P(-12.1 * mir, -7), P(12.1 * mir, -7)];
+  setCast('突進＆龍閃', '三連突進：每個落點由內往外擴散 4 次', 6);
+  advice = `到第 3 個落點（${where(pts[2])}）的圓外面、靠北邊場邊等；第 3 個圓炸完就走進圓裡，再往三個圓的交界走。`;
+  const T1 = t + 6;
+  const blasts = []; // { at, test(p, 邊距), mesh(op), why }
   let from = S;
   pts.forEach((p, i) => {
     const a = from,
       d = norm(sub(p, a)),
-      len = dist(p, a);
+      len = dist(p, a),
+      hit = T1 + 2.1 * i;
     blasts.push({
-      at: T1 + RUSH_GAP * i,
-      test: (q, mg) => inLine(q, a, d, len, 3 + mg),
-      mesh: (op) => lineMesh(a, d, len, 3, 0xff5a3a, op),
+      at: hit,
+      show: i ? 2.6 : 6,
+      test: (q, mg) => inLine(q, add(a, d, -mg), d, len + 2 * mg, RUSH_HW + mg),
+      mesh: (op) => lineMesh(a, d, len, RUSH_HW, 0xff5a3a, op),
       why: `被第 ${i + 1} 下突進的路線撞到`,
     });
-    RUSH_RINGS.forEach(([r0, r1], k) => {
+    RUSH_RINGS.forEach(([r0, r1], k) =>
       blasts.push({
-        at: T1 + RUSH_GAP * (i + k),
+        at: hit + 1.4 + 2 * k,
+        show: k ? 2 : 4,
         test: (q, mg) => {
           const dd = dist(q, p);
           return dd < r1 + mg && dd >= Math.max(0, r0 - mg);
         },
         mesh: (op) => (r0 ? ringMesh(p.x, p.z, r0, r1, 0xff5a3a, op) : circleMesh(p.x, p.z, r1, 0xff5a3a, op)),
-        why: `被第 ${i + 1} 個落點的第 ${k + 1} 次擴散（${r0 ? `${r0}～${r1} 公尺的環形` : `半徑 ${r1} 公尺的圓形`}）打到`,
-      });
-    });
+        why: `被第 ${i + 1} 個落點的第 ${k + 1} 次擴散（${r0}～${r1} 公尺）打到`,
+      }),
+    );
+    omen(floatLabel(String(i + 1), '#ffd0b0', p.x, p.z, 1.2, 1.6), 6 + 2.1 * i + 1.4);
     from = p;
+    at(hit - 0.4, () => state === 'running' && dashBoss(p.x, p.z, 0.4));
   });
-  const times = [...new Set(blasts.map((b) => +b.at.toFixed(2)))].sort((x, y) => x - y);
-  const route = planRoute(
-    times.map((tm) => (q) => blasts.some((b) => Math.abs(b.at - tm) < 0.01 && b.test(q, 1.5))),
-    P(0, -5),
-    15,
-    RUSH_GAP * SPEED - 3,
-    pts[2],
-  );
-  // 預兆：落點、編號、路線
-  const tele = [];
-  from = S;
-  pts.forEach((p, i) => {
-    tele.push(omen(circleMesh(p.x, p.z, RUSH_RINGS[0][1], 0xff5a3a, 0.2), 4 + RUSH_GAP * (i + 2) + 0.1));
-    tele.push(omen(floatLabel(String(i + 1), '#ffd0b0', p.x, p.z, 1.2, 1.4), 4 + RUSH_GAP * (i + 2) + 0.1));
-    tele.push(omen(lineMesh(from, norm(sub(p, from)), dist(p, from), 3, 0xff5a3a, 0.12), 4 + RUSH_GAP * i + 0.1));
-    from = p;
-  });
-  // 環形擴散的預兆：打之前 1.2 秒顯示
-  blasts
-    .filter((b) => /擴散/.test(b.why) && !/圓形/.test(b.why))
-    .forEach((b) => at(b.at - 1.2, () => state === 'running' && omen(b.mesh(0.22), 1.25)));
-  // NPC：每一波打完立刻走到下一個點
-  const ids = ROLE_IDS;
-  const jit = (m) => posAt(ids.indexOf(m.id) * 45, 0.7);
-  setPlan((m) => {
-    let k = times.findIndex((tm) => t < tm);
-    if (k < 0) k = times.length - 1;
-    return add(route[k], jit(m));
-  });
-  pts.forEach((p, i) => at(T1 + RUSH_GAP * i - 0.5, () => state === 'running' && dashBoss(p.x, p.z, 0.5)));
-  times.forEach((tm, k) =>
-    at(tm, () => {
+  blasts.sort((a, b) => a.at - b.at);
+  const times = blasts.map((b) => b.at);
+  const haz = blasts.map((b) => (q) => b.test(q, 1.1));
+  const wait = P(9.3 * mir, -16.2);
+  const path = planPath(times, haz, wait, P(3.7 * mir, -7.7)) || times.map(() => wait);
+  followPath(times, path, 0.4);
+  blasts.forEach((b, k) => {
+    at(Math.max(t, b.at - b.show), () => state === 'running' && omen(b.mesh(0.16), Math.min(b.show, b.at - t) + 0.05));
+    at(b.at, () => {
       if (state !== 'running') return;
-      const now = blasts.filter((b) => Math.abs(b.at - tm) < 0.01);
-      now.forEach((b) => strongFlash(b.mesh(0.5)));
-      const ok = judge('突進＆龍閃', (m) => {
-        const b = now.find((b) => b.test(m, 0));
-        return b ? `${who(m)} ${b.why}（${where(m)}）：每一波都要走進剛炸完的位置（圓心、環的內側）。` : '';
-      });
-      if (!ok) return;
-      if (k === times.length - 1) {
-        tele.forEach((x) => removeFx(x));
-        bossHome();
-        next();
-      }
-    }),
-  );
+      strongFlash(b.mesh(0.5));
+      const ok = judge('突進＆龍閃', (m) =>
+        b.test(m, 0) ? `${who(m)} ${b.why}（${where(m)}）：每一次都要走進剛炸完的位置（圓心、環的內側）。` : '',
+      );
+      if (ok && k === blasts.length - 1) next();
+    });
+  });
 }
 
-/* ---------- 鎖哭龍閃・改：十字 → 直線往外推 → 往回推 → 十字，中間夾著鎖刃敲打 ×2 ---------- */
-const WRATH_Q = { MT: [-1, -1], D1: [-1, -1], H1: [1, -1], D2: [1, -1], ST: [-1, 1], D3: [-1, 1], H2: [1, 1], D4: [1, 1] };
+/* ---------- 鎖哭龍閃・改 ----------
+ * 十字（半寬 4）→ 貫穿全場的 4 條直線每 2.6 秒往外推（離場中 6、10、14、18）→ 推回來（18、14、10、6、2）
+ * → 再推出去（2、6、10、14、18）。中間 10.6、14.7 秒是鎖刃敲打 ×2，21.3 秒是咆哮。
+ * 變體：正十字「＋」或斜 45 度「×」。 */
+const WRATH_SEQ = [
+  [0, 0],
+  [2.6, 6],
+  [5.2, 10],
+  [7.8, 14],
+  [10.4, 18],
+  [13, 18],
+  [15.1, 14],
+  [17.7, 10],
+  [20.3, 6],
+  [22.9, 2],
+  [25.5, 2],
+  [28.1, 6],
+  [30.7, 10],
+  [33.3, 14],
+  [35.9, 18],
+];
 function wrathRattle(next) {
+  homeBase = 'N';
   placeBoss(0, -18, 180);
   setArmUp(null);
-  setCast('鎖哭龍閃・改', '先十字 → 直線往外推到場邊 → 再往回推 → 最後再十字；中間還有鎖刃敲打 ×2', 4);
-  advice = '十字打完走到正中央；直線推到外圈後，王舉手打半場（先躲舉手側、再換邊）；回中央等直線推回來，最後退到斜角。';
-  const ids = ROLE_IDS;
-  const jit = (m) => P((ids.indexOf(m.id) % 2) * 0.5 - 0.25, ids.indexOf(m.id) < 4 ? -0.3 : 0.3);
-  const quad = (m) => add(P(WRATH_Q[m.id][0] * 4.5, WRATH_Q[m.id][1] * 4.5), jit(m));
-  // 鎖刃敲打：舉手側先打
+  const diag = variant('wrathVar', ['+', 'x']) === 'x';
+  const axes = (diag ? [45, 135] : [0, 90]).map(dirOf);
+  const LEAD = 6;
+  setCast('鎖哭龍閃・改', `先打「${diag ? '×' : '＋'}」字 → 直線往外推 → 推回來 → 再推出去；中間夾鎖刃敲打 ×2`, LEAD);
+  advice = '十字時站在兩條線的夾角，打完進正中央；敲打時左右對穿；直線推回來時站到夾角外側，等打過正中央再回場中。';
+  const T0 = t + LEAD;
   const side = variant('blowVar', ['L', 'R']);
   const s = side === 'R' ? 1 : -1;
   const R = bRight(),
     o = bPos();
   const n1 = { x: R.x * s, z: R.z * s },
     n2 = { x: -n1.x, z: -n1.z };
-  const sideSpot = (m, n) => add(P(n.x * 5, n.z * 5), P(0, (ids.indexOf(m.id) - 3.5) * 0.8)); // 站在紅圈的延伸線外
-  let ph = 0;
-  setPlan((m) => {
-    if (ph === 0 || ph === 5) return quad(m);
-    if (ph === 2) return sideSpot(m, n2); // 第一下打舉手側 → 站另一側
-    if (ph === 3) return sideSpot(m, n1);
-    return jit(m);
+  // 每一次判定：直線與敲打排在同一條時間軸上
+  const ev = WRATH_SEQ.map(([tm, d], i) => {
+    const hw = i ? 2 : 4;
+    return {
+      at: T0 + tm,
+      show: i ? 2.6 : LEAD,
+      name: '鎖哭龍閃・改',
+      test: (p, mg) => axes.some((a) => Math.abs(Math.abs(p.x * -a.z + p.z * a.x) - d) < hw + mg),
+      mesh: (op) => {
+        const g = new T.Group();
+        axes.forEach((a) =>
+          (d ? [d, -d] : [0]).forEach((k) => g.add(lineMesh(add(add(P(0, 0), P(-a.z, a.x), k), a, -21), a, 42, hw, 0xff6a3a, op))),
+        );
+        return g;
+      },
+      why: (m) =>
+        i
+          ? `${who(m)} 被推動的直線打到（${where(m)}）：往外推時待在正中央，推回來時站到夾角外側，打過正中央後再回場中。`
+          : `${who(m)} 被十字打到（${where(m)}）：第一下要站在兩條線的夾角。`,
+    };
   });
-  const crossHit = (p) => Math.abs(p.x) < 2.5 || Math.abs(p.z) < 2.5;
-  const sqHit = (p, d) =>
-    (Math.abs(Math.abs(p.x) - d) < 2 && Math.abs(p.z) < d + 2) || (Math.abs(Math.abs(p.z) - d) < 2 && Math.abs(p.x) < d + 2);
-  const crossMesh = (op) =>
-    new T.Group().add(lineMesh(P(0, -21), P(0, 1), 42, 2.5, 0xff6a3a, op), lineMesh(P(-21, 0), P(1, 0), 42, 2.5, 0xff6a3a, op));
-  const sqMesh = (d, op) => {
-    const g = new T.Group();
-    [
-      [P(-d - 2, -d), P(1, 0)],
-      [P(-d - 2, d), P(1, 0)],
-      [P(-d, -d - 2), P(0, 1)],
-      [P(d, -d - 2), P(0, 1)],
-    ].forEach(([oo, dd]) => g.add(lineMesh(oo, dd, 2 * d + 4, 2, 0xff6a3a, op)));
-    return g;
-  };
-  const t0 = t;
-  const seq = [
-    { at: 4, kind: 'x' },
-    { at: 5.6, d: 4 },
-    { at: 7.2, d: 8 },
-    { at: 8.8, d: 12 },
-    { at: 10.4, d: 16 },
-    { at: 12.0, d: 12 },
-    { at: 13.6, d: 8 },
-    { at: 15.2, d: 4 },
-    { at: 16.8, kind: 'x' },
-  ];
-  seq.forEach((sq, i) => {
-    at(t0 + sq.at - 1.4, () => state === 'running' && omen(sq.kind ? crossMesh(0.28) : sqMesh(sq.d, 0.28), 1.45));
-    at(t0 + sq.at, () => {
-      if (state !== 'running') return;
-      strongFlash(sq.kind ? crossMesh(0.55) : sqMesh(sq.d, 0.55));
-      const ok = judge('鎖哭龍閃・改', (m) =>
-        (sq.kind ? crossHit(m) : sqHit(m, sq.d))
-          ? sq.kind
-            ? `${who(m)} 被十字打到（${where(m)}）：十字的時候要站在斜角。`
-            : `${who(m)} 被推動的直線打到（${where(m)}）：第一次十字後走到正中央附近，直線往回推到最內圈後才退到斜角。`
-          : '',
-      );
-      if (!ok) return;
-      if (i === 0) ph = 1;
-      if (i === 7) ph = 5;
-      if (i === seq.length - 1) {
-        setArmUp(null);
-        next();
-      }
-    });
-  });
-  // 直線推到外圈時：鎖刃敲打 ×2（t0+8.0、t0+10.6）
-  let w1, w2;
-  at(t0 + 5.7, () => {
+  [
+    [10.6, n1, n2, '第一下'],
+    [14.7, n2, n1, '第二下'],
+  ].forEach(([tm, n, safe, nm]) =>
+    ev.push({
+      at: T0 + tm,
+      show: 4.1,
+      name: `鎖刃敲打（${nm}）`,
+      test: (p, mg) => inHalf(p, o, n, -BLOW_OVER - mg),
+      mesh: (op) => halfMesh(o, n, -BLOW_OVER, 0xff5a3a, op),
+      why: (m) => `${who(m)} 被${nm}敲打打到（${where(m)}）：這一下要站在${sideName(safe)}側、離中線 6 公尺以上。`,
+    }),
+  );
+  ev.sort((a, b) => a.at - b.at);
+  const times = ev.map((e) => e.at);
+  const st = posAt(diag ? 90 * s : 45 * s, 8);
+  const path =
+    planPath(
+      times,
+      ev.map((e) => (p) => e.test(p, 1)),
+      st,
+      P(0, 0),
+    ) || times.map(() => P(0, 0));
+  followPath(times, path, 0.35);
+  at(T0 + 10.6 - 6.2, () => {
     if (state !== 'running') return;
     setArmUp(side);
-    setCast('鎖刃敲打', `王舉起${side === 'R' ? '右' : '左'}手（${sideName(n1)}側）：先打舉手側，再打另一側`, 2.3);
-    w1 = omen(halfMesh(o, n1, -BLOW_OVER, 0xff5a3a, 0.3), 2.4);
-    ph = 2;
+    setCast('鎖刃敲打', `王舉起${side === 'R' ? '右' : '左'}手（${sideName(n1)}側）：先打舉手側，再打另一側`, 6.2);
   });
-  at(t0 + 8.0, () => {
-    if (state !== 'running') return;
-    removeFx(w1);
-    strongFlash(halfMesh(o, n1, -BLOW_OVER, 0xff5a3a, 0.5));
-    const ok = judge('鎖刃敲打（第一下）', (m) =>
-      inHalf(m, o, n1, -BLOW_OVER) ? `${who(m)} 被第一下打到（${where(m)}）：第一下打舉手的${sideName(n1)}側，範圍會越過中線約 3.4 公尺，要站遠一點。` : '',
-    );
-    if (!ok) return;
-    w2 = omen(halfMesh(o, n2, -BLOW_OVER, 0xff5a3a, 0.3), 2.7);
-    ph = 3;
-  });
-  at(t0 + 10.6, () => {
-    if (state !== 'running') return;
-    removeFx(w2);
-    strongFlash(halfMesh(o, n2, -BLOW_OVER, 0xff5a3a, 0.5));
-    const ok = judge('鎖刃敲打（第二下）', (m) =>
-      inHalf(m, o, n2, -BLOW_OVER) ? `${who(m)} 被第二下打到（${where(m)}）：第一下打完要立刻換到${sideName(n1)}側，離中線 3.4 公尺以上。` : '',
-    );
-    if (!ok) return;
-    setArmUp(null);
-    ph = 4;
+  at(T0 + 14.8, () => state === 'running' && setArmUp(null));
+  at(T0 + 16.3, () => state === 'running' && setCast('咆哮', '全體傷害（直線還在推，邊躲邊補）', 5));
+  at(T0 + 21.3, () => state === 'running' && screenFlash());
+  ev.forEach((e, k) => {
+    at(Math.max(t, e.at - e.show), () => state === 'running' && omen(e.mesh(0.24), Math.min(e.show, e.at - t) + 0.05));
+    at(e.at, () => {
+      if (state !== 'running') return;
+      strongFlash(e.mesh(0.5));
+      const ok = judge(e.name, (m) => (e.test(m, 0) ? e.why(m) : ''));
+      if (ok && k === ev.length - 1) next();
+    });
   });
 }
