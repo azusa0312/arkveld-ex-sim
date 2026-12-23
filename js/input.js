@@ -29,7 +29,7 @@ $('go').addEventListener('click', (e) => {
 
 let camYaw = 0,
   camPitch = 0.72,
-  camDist = 20;
+  camDist = 25;
 const cvs = renderer.domElement;
 let drag = null,
   joy = null;

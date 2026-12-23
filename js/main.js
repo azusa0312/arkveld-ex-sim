@@ -159,8 +159,27 @@ function simulate(dt) {
   }
 }
 
+// 玩家走到王的模型底下時，王變半透明，才看得到自己和地面範圍
+const bossMats = [];
+boss.traverse((o) => {
+  if (o.material && o.material.isMeshStandardMaterial && !bossMats.includes(o.material)) bossMats.push(o.material);
+});
+let bossFaded = false;
+function updateBossFade() {
+  const near = !!player && dist(player, bossSt) < 9;
+  if (near === bossFaded) return;
+  bossFaded = near;
+  bossMats.forEach((m) => {
+    m.transparent = near;
+    m.opacity = near ? 0.35 : 1;
+    m.depthWrite = !near;
+    m.needsUpdate = true;
+  });
+}
+
 /* 畫面：相機、HUD、渲染 */
 function render() {
+  updateBossFade();
   updateCamera();
   updateHint();
   updateCastHud();
