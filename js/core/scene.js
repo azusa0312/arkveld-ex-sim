@@ -77,7 +77,7 @@ function floorTexture() {
     g.lineTo(W / 2 + Math.cos(a) * ARENA_R * k, W / 2 + Math.sin(a) * ARENA_R * k);
     g.stroke();
   }
-  [7, 14].forEach((r) => {
+  [8, 14].forEach((r) => {
     g.beginPath();
     g.arc(W / 2, W / 2, r * k, 0, 7);
     g.stroke();
@@ -207,14 +207,14 @@ const bossParts = {};
   bossParts.tail = tail;
   // 目標圈
   const tr = new T.Mesh(
-    new T.RingGeometry(3.7, 4.0, 64).rotateX(-Math.PI / 2),
+    new T.RingGeometry(5.0, 5.2, 64).rotateX(-Math.PI / 2),
     new T.MeshBasicMaterial({ color: 0xff6a5a, transparent: true, opacity: 0.8, depthWrite: false }),
   );
   tr.position.y = 0.06;
   tr.renderOrder = 3;
   boss.add(tr);
 }
-boss.scale.setScalar(0.85);
+boss.scale.setScalar(1.5); // 目標圈半徑 5.2 × 1.5 = 7.8
 scene.add(boss);
 
 // 舉手：'L' 王的左手、'R' 王的右手、null 放下

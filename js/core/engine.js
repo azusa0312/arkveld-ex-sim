@@ -6,7 +6,7 @@
 
 /* ---------- 設定 ---------- */
 let cfg = {};
-const VAR_IDS = ['blowVar', 'lineVar', 'rushVar', 'tailVar', 'towerVar', 'chaseVar'];
+const VAR_IDS = ['blowVar', 'lineVar', 'rushVar', 'tailVar', 'towerVar', 'chaseVar', 'wrathVar', 'exaVar'];
 function readCfg() {
   cfg = { mode: $('mode').value, role: $('role').value, hintMe: $('hintMe').checked, auto: $('autoMe').checked };
   VAR_IDS.forEach((id) => (cfg[id] = $(id).value));
@@ -91,10 +91,12 @@ function placeIdle() {
 
 function resetWorld() {
   clearFx();
+  homeBase = 'N';
+  isP2 = false;
+  siegeColor = null;
   bossHome();
   bossParts.tail.rotation.y = 0;
   bossParts.tail.rotation.x = 0;
-  siegeFromN = true;
   pendingCrystals = null;
 }
 
@@ -121,6 +123,7 @@ function start() {
     if (state !== 'running') return;
     if (i >= list.length) return finish(list.length > 1 ? '全部完成' : list[0].name + ' 完成');
     tlMark(i, 'now');
+    isP2 = list[i].grp === 'p2';
     list[i].fn(() => {
       tlMark(i, 'ok');
       i++;
