@@ -11,13 +11,15 @@ function roar(next, times = 1) {
   setCast('咆哮', times > 1 ? `全體傷害 ×${times}` : '全體傷害', 5);
   advice = '全體 AOE，不用移動（治療注意血量）。';
   setPlan(idle);
-  const hit = (k) =>
+  const hit = (k) => {
+    animRoar(t + (k === 0 ? 5 : 6));
     at(t + (k === 0 ? 5 : 6), () => {
       if (state !== 'running') return;
       screenFlash();
       if (k + 1 < times) hit(k + 1);
       else next();
     });
+  };
   hit(0);
 }
 
@@ -27,6 +29,8 @@ function forgedFury(next, enrage) {
   setCast('護龍亂擊', enrage ? '狂暴：讀完全滅' : '三段全體傷害，最後一下最痛', 5);
   advice = enrage ? '狂暴技：實戰要在讀條結束前打倒王。' : '轉場全體傷害：開減傷、補血。';
   setPlan(idle);
+  animRoar(t + 7);
+  animDoubleSlam(t + 10.2, 1.25);
   [7, 7.8, 10.2].forEach((d, i) =>
     at(t + d, () => {
       if (state !== 'running') return;
@@ -58,6 +62,7 @@ function chainBlow(next) {
   const spot = (m, sg) => local(BLOW_F[m.id], sg * BLOW_R[m.id]);
   const w1 = omen(halfMesh(o, n1, -BLOW_OVER, 0xff5a3a, 0.3), T1 + 0.1);
   setPlan((m) => spot(m, -s), 0.3);
+  animSlam(side, t + T1);
   at(t + T1, () => {
     if (state !== 'running') return;
     removeFx(w1);
@@ -66,9 +71,11 @@ function chainBlow(next) {
       inHalf(m, o, n1, -BLOW_OVER) ? `${who(m)} 被第一下打到（${where(m)}）：第一下打舉手的${sideName(n1)}側，範圍會越過中線 6 公尺，要站另一側的紅圈外緣。` : '',
     );
     if (!ok) return;
+    setArmUp(side === 'R' ? 'L' : 'R');
     const w2 = omen(halfMesh(o, n2, -BLOW_OVER, 0xff5a3a, 0.3), 4.2);
     advice = `第二下打${sideName(n2)}側：馬上換到${sideName(n1)}側！`;
     setPlan((m) => spot(m, s), 0.15);
+    animSlam(side === 'R' ? 'L' : 'R', t + 4.1);
     at(t + 4.1, () => {
       if (state !== 'running') return;
       removeFx(w2);
@@ -105,12 +112,13 @@ function ouroblade(next) {
     hitN = { x: -safeN.x, z: -safeN.z };
   const safeA = angOfPt(safeN);
   const L = isP2 ? 6.5 : 7.5;
-  bossParts.tail.rotation.y = s * 0.9; // 模型：尾巴擺向安全側
+  setTail(0, s * 0.9); // 模型：尾巴擺向安全側
   setArmUp(side === 'R' ? 'L' : 'R'); // 手比較低的那側＝安全
   setCast('回旋鎖刃【龍閃】', `手比較低、尾巴所在的${sideName(safeN)}側安全 → 打另一半；同時全員龍光擴散`, L);
   advice = `去${sideName(safeN)}半場（尾巴那側、手比較低那側）並散開，每人隔 ${SPREAD_R} 公尺以上。`;
   const w = omen(halfMesh(o, hitN, 0, 0xff5a3a, 0.3), L + 0.1);
   spreadOmens(L + 0.1);
+  animSweep(side === 'R' ? 'L' : 'R', t + L);
   setPlan((m) => {
     const [a, r] = OURO_SPOTS[m.id];
     return posAt(safeA + a, r);
@@ -119,7 +127,7 @@ function ouroblade(next) {
     if (state !== 'running') return;
     removeFx(w);
     strongFlash(halfMesh(o, hitN, 0, 0xff5a3a, 0.5));
-    bossParts.tail.rotation.y = 0;
+    setTail(0, 0);
     setArmUp(null);
     const ok = judge('回旋鎖刃', (m) =>
       inHalf(m, o, hitN, 0) ? `${who(m)} 站在${sideName(hitN)}側：回旋鎖刃打沒有尾巴（手舉高）的那一半。` : '',
@@ -139,13 +147,14 @@ function steeltail(next) {
   advice = '不要站在王的正後方。';
   const mesh = (op) => lineMesh(bPos(), back, 40, TAIL_HW, 0xff5a3a, op);
   const w = omen(mesh(0.35), 4.7);
-  bossParts.tail.rotation.x = -0.5; // 尾巴舉起
+  setTail(0.4, 0); // 尾巴舉起
+  animTailStab(t + 4.6);
   const ids = ROLE_IDS;
   setPlan((m) => local(4 + (ids.indexOf(m.id) % 4) * 2.2, ids.indexOf(m.id) < 4 ? -3 : 3));
   at(t + 4.6, () => {
     if (state !== 'running') return;
     removeFx(w);
-    bossParts.tail.rotation.x = 0;
+    setTail(0, 0);
     strongFlash(mesh(0.55));
     const ok = judge('甩尾突刺', (m) =>
       inLine(m, bPos(), back, 60, TAIL_HW) ? `${who(m)} 站在王的正後方（${where(m)}）：甩尾突刺打王背後的直線，往旁邊或正面站。` : '',
@@ -161,6 +170,7 @@ function chainCharge(next) {
   bossHome();
   const tg = pick(members.filter((m) => !m.tank));
   stackMark(tg);
+  animDoubleSlam(t + 8.4);
   setCast('鎖刃下揮', `${tg.id} 點名分攤（全員一起吃）${isP2 ? '→ 之後原地大圓圈爆炸' : ''}`, 8.4);
   advice = `全員到王的正面和 ${tg.id} 一起分攤${isP2 ? '；分攤後馬上跑出大圓圈。' : '。'}`;
   const ids = ROLE_IDS;
@@ -172,6 +182,7 @@ function chainCharge(next) {
     const c = { x: tg.x, z: tg.z };
     const w = omen(circleMesh(c.x, c.z, CHARGE_R, 0xff5a3a, 0.35), 5.1);
     setCast('龍閃', '分攤的位置留下大圓圈', 5);
+    animDoubleSlam(t + 5, 0.75);
     advice = `分攤後原地會爆炸：跑出半徑 ${CHARGE_R} 公尺的大圓圈！`;
     const out = angOfPt(P(0, 0), c);
     setPlan((m) => add(c, dirOf(out + (ids.indexOf(m.id) - 3.5) * 16), CHARGE_R + 2), 0.15);

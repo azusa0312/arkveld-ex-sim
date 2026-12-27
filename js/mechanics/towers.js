@@ -77,6 +77,7 @@ function towerPhase(next, after) {
     phase = 3;
     advice = '黃圈放完了：坦克進大塔、D1～D4 進自己的小塔，治療離開自己的黃圈。';
   });
+  animDoubleSlam(t0 + 11);
   at(t0 + 11, () => {
     if (state !== 'running') return;
     if (!resolveTowers('護龍共振', towers)) return;
@@ -157,6 +158,7 @@ function waveCenter(towers, next) {
     return add(posAt(a, 11), jit, 0.6);
   });
   WAVE_AT.forEach((w, i) => {
+    animDoubleSlam(t1 + w, i ? 0.7 : 1);
     const off = i % 2 ? 45 : 0;
     at(t1 + Math.max(0, w - 5), () => {
       if (state !== 'running') return;
@@ -242,7 +244,9 @@ function waveSide(towers, next) {
   setCast('波狀龍閃', `圓形從${from === 'E' ? '東' : '西'}側場邊推過來，共 3 波；碰到結晶就爆炸`, 8);
   advice = '三穿一：先站在第 3 波的路線裡、離會先爆的結晶遠一點；前兩波打完，馬上走到已經炸完的空地。';
   followPath(sol.times, sol.path, 0.3);
+  animRoar(t1 + 3);
   at(t1 + 3, () => state === 'running' && screenFlash()); // 咆哮：全體傷害
+  animDoubleSlam(t1 + 8);
   // 起點的箭頭與編號
   sol.ev
     .filter((e) => !e.cr && e.k === 0)
@@ -313,7 +317,8 @@ function clamorousChase(next) {
       if (state !== 'running') return;
       hitAt = { x: tg.x, z: tg.z };
       omen(circleMesh(hitAt.x, hitAt.z, 6, 0xff5a3a, 0.3), 0.45);
-      dashBoss(hitAt.x, hitAt.z, 0.4);
+      dashBoss(hitAt.x, hitAt.z, 0.4, undefined, 5, false);
+      animSlam(arm, T_(k) + CLEAVE);
     });
     at(T_(k), () => {
       if (state !== 'running') return;
@@ -443,10 +448,12 @@ function wyvernsWeal(next) {
     at(t0 + sh.a, () => {
       if (state !== 'running') return;
       mesh.children[0].material.opacity = 0.6;
+      animAim(true);
       let last = t;
       tick(() => {
         if (state !== 'running' || t >= t0 + sh.b) {
           if (state === 'running') setTag(tg, '');
+          animAim(false);
           return true;
         }
         const dt = t - last;

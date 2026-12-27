@@ -57,7 +57,9 @@ function siegeflight(next, second) {
   });
   const t0 = t;
   at(t0 + T1 - 2, () => (ph = 1));
-  at(t0 + T1 - 0.45, () => state === 'running' && dashBoss(E.x, E.z, 0.45, faceTo(E, P(0, 0))));
+  animCrouch(t0 + T1 - 0.45, 1.4);
+  animDoubleSlam(t0 + T2, 0.8);
+  at(t0 + T1 - 0.45, () => state === 'running' && dashBoss(E.x, E.z, 0.45, faceTo(E, P(0, 0)), 3.2));
   at(t0 + T1, () => {
     if (state !== 'running') return;
     removeFx(lane);
@@ -119,6 +121,7 @@ function rattle(next) {
   for (let k = 0; k < 5; k++) {
     const when = t1 + 2.5 + 2.6 * k,
       u = 8 * k + 4;
+    animDoubleSlam(when, k ? 0.65 : 1);
     const mesh = (op) => lineMesh(add(add(o, F, u), R, -25), R, 50, 4, 0xff6a3a, op);
     at(k ? when - 2.6 : t1, () => state === 'running' && omen(mesh(0.3), k ? 2.65 : 2.55));
     at(when, () => {
@@ -157,6 +160,7 @@ function rush(next) {
   setCast('突進＆龍閃', '三連突進：每個落點由內往外擴散 4 次', 6);
   advice = `到第 3 個落點（${where(pts[2])}）的圓外面、靠北邊場邊等；第 3 個圓炸完就走進圓裡，再往三個圓的交界走。`;
   const T1 = t + 6;
+  animCrouch(T1 - 0.4, 1.3);
   const blasts = []; // { at, test(p, 邊距), mesh(op), why }
   let from = S;
   pts.forEach((p, i) => {
@@ -185,6 +189,7 @@ function rush(next) {
     );
     omen(floatLabel(String(i + 1), '#ffd0b0', p.x, p.z, 1.2, 1.6), 6 + 2.1 * i + 1.4);
     from = p;
+    if (i) animCrouch(hit - 0.4, 0.8);
     at(hit - 0.4, () => state === 'running' && dashBoss(p.x, p.z, 0.4));
   });
   blasts.sort((a, b) => a.at - b.at);
@@ -288,6 +293,10 @@ function wrathRattle(next) {
       P(0, 0),
     ) || times.map(() => P(0, 0));
   followPath(times, path, 0.35);
+  animSlam(side, T0 + 10.6);
+  animSlam(side === 'R' ? 'L' : 'R', T0 + 14.7);
+  animRoar(T0 + 21.3);
+  at(T0 + 10.6, () => state === 'running' && setArmUp(side === 'R' ? 'L' : 'R'));
   at(T0 + 10.6 - 6.2, () => {
     if (state !== 'running') return;
     setArmUp(side);
