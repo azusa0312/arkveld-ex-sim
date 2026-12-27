@@ -2,6 +2,8 @@
 
 **線上版**：https://azusa0312.github.io/arkveld-ex-sim/
 
+舊版（建模與場景改版之前）：https://azusa0312.github.io/arkveld-ex-sim/classic/
+
 FF14 聯動副本「護鎖刃龍上位狩獵戰（The Windward Wilds (Extreme)）」的 3D 機制練習場。
 你只控制自己的角色，其他 7 人是照攻略走位的 NPC；站錯會立刻停下並用中文說明原因。
 
@@ -58,7 +60,8 @@ css/style.css
 three.min.js          Three.js r152
 js/boot.js            載入順序
 js/core/constants.js  職能、分組、場標、幾何
-js/core/scene.js      場地、王（護鎖刃龍）
+js/core/scene.js      場地（地板、碎岩、峽谷、天空、場標）、載入王的模型
+js/core/anim.js       王的動畫
 js/core/visuals.js    範圍圖形、特效
 js/core/members.js    8 名隊員
 js/core/engine.js     時間軸引擎、設定、成功／失敗
@@ -69,3 +72,16 @@ js/mechanics/towers.js 踩塔、波狀龍閃、鎖刃躍動、龍閃炮
 js/steps.js           全程順序（練習範圍選單也由這裡產生）
 js/input.js, js/main.js
 ```
+
+## 王的模型
+
+模型資料是 `js/boss_model.js`，由 Blender 腳本產生，不要手改。要調整造型時改 `model/head.py`（頭）或 `model/body.py`（身體、翼臂、鎖刃、尾巴），再重新產生：
+
+```
+blender -b --factory-startup -P model/body.py -- model/preview js/boss_model.js
+```
+
+## 王的動畫
+
+動作都在 `js/core/anim.js`：舉手與敲下、衝鋒前蹲低與撲跳、咆哮、甩尾突刺、迴旋鎖刃、瞄準、換位置的小跳，以及塵土和鏡頭震動。
+只改畫面，王的判定位置和機制時間不受影響。要在某一招加動作，在該機制裡呼叫 `animSlam(側, 時間)` 這類函式，時間填判定的那一刻。
