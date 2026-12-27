@@ -227,6 +227,17 @@ button:focus-visible, select:focus-visible, input:focus-visible, summary:focus-v
 .hb-slot:hover { border-color: var(--gold); }
 .hb-icon { font-size: 20px; line-height: 1; }
 .hb-label { font-size: 8px; color: var(--mute); margin-top: 2px; white-space: nowrap; }
+.hb-slot.on { border-color: var(--gold); box-shadow: 0 0 10px var(--gold); }
+.hb-cd {
+  position: absolute; inset: 0;
+  display: none; align-items: center; justify-content: center;
+  border-radius: 5px;
+  font-family: var(--mono); font-size: 16px; color: #fff;
+  text-shadow: 0 1px 3px #000;
+}
+.hb-slot.on .hb-cd { display: flex; align-items: flex-end; font-size: 11px; color: var(--gold); }
+.hb-slot.on .hb-label { visibility: hidden; } /* 讓位給剩餘秒數 */
+.hb-slot.wait .hb-cd { display: flex; background: rgba(0, 0, 0, 0.65); }
 .hb-key {
   position: absolute; top: -8px; right: -4px;
   font-family: var(--mono); font-size: 10px;
