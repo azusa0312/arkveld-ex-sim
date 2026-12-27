@@ -6,7 +6,9 @@
 
 const APP_FILES = [
   'js/core/constants.js', // 常數、職能、場標、幾何判定
+  'js/boss_model.js', // 王的模型資料
   'js/core/scene.js', // 渲染器、相機、地板、王
+  'js/core/anim.js', // 王的動畫
   'js/core/visuals.js', // 共用圖形與特效
   'js/core/members.js', // 8 名隊員
   'js/core/engine.js', // 設定、時間軸引擎、成功／失敗

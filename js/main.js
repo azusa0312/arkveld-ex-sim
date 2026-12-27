@@ -1,9 +1,9 @@
 /* =====================================================================
- * 每幀更新：玩家／NPC 移動、跳躍、讀條與 HUD、提示圈、相機，最後啟動主迴圈
+ * 每幀更新：玩家／NPC 移動、跳躍、讀條與 HUD、隊伍列表、小地圖、技能欄、
+ * 提示圈、相機，最後啟動主迴圈
  * ===================================================================== */
 
 let dtRun = 0;
-// 可走範圍：圓形場地
 function clampArena(p) {
   const d = Math.hypot(p.x, p.z);
   if (d > WALK_R) {
@@ -21,7 +21,6 @@ function moveToward(m, dt) {
   m.x += (dx / d) * s;
   m.z += (dz / d) * s;
 }
-// 跳躍：只有外觀，不影響判定（跟遊戲一樣）
 function jump() {
   if (!player || player.dead || player.y > 0.01) return;
   player.vy = 7.5;
@@ -32,7 +31,6 @@ function updateJump(m, dt) {
   m.y = Math.max(0, m.y + m.vy * dt);
   if (m.y === 0) m.vy = 0;
 }
-// 自動模式：玩家角色也照攻略走（設定面板勾選，或測試掛鉤 window.__autopilot）
 const autoOn = () => cfg.auto || window.__autopilot;
 function updatePlayer(dt) {
   if (player.dead || autoOn()) return;
@@ -81,7 +79,7 @@ function updateCastHud() {
   }
   c.hidden = false;
   if (cast) {
-    $('castName').innerHTML = `${cast.name}<span>${cast.sub}</span>`;
+    $('castName').innerHTML = `${cast.name}<span>${cast.sub || ''}</span>`;
     $('castFill').style.width = Math.min(100, ((t - cast.start) / cast.len) * 100) + '%';
   } else {
     $('castName').innerHTML = '<span>準備</span>';
@@ -89,7 +87,122 @@ function updateCastHud() {
   }
   $('advice').textContent = (cfg.hintMe || cfg.auto) && !player.dead ? advice : '';
 }
-// 提示圈：玩家該站的位置（金色）
+
+/* ---------- 隊伍列表 ---------- */
+const ROLE_NAMES = {
+  MT: '戰士', ST: '暗騎', H1: '白魔', H2: '學者',
+  D1: '武僧', D2: '龍騎', D3: '黑魔', D4: '機工',
+};
+const ROLE_CLASS = { MT: 'tank', ST: 'tank', H1: 'heal', H2: 'heal', D1: 'dps', D2: 'dps', D3: 'dps', D4: 'dps' };
+const ROLE_ICON_TEXT = { MT: '劍', ST: '暗', H1: '白', H2: '學', D1: '武', D2: '龍', D3: '黑', D4: '機' };
+function buildPartyList() {
+  const el = $('partyList');
+  if (!el) return;
+  el.innerHTML = members.map((m) => {
+    const cls = ROLE_CLASS[m.id];
+    const me = m.isPlayer ? ' me' : '';
+    const tag = m.isPlayer ? '你' : 'サポート';
+    return `<div class="party-row${me}" data-id="${m.id}">` +
+      `<div class="party-icon ${cls}">${ROLE_ICON_TEXT[m.id]}</div>` +
+      `<span class="party-name">${m.id} ${m.isPlayer ? '你' : ROLE_NAMES[m.id]}</span>` +
+      `<span class="party-tag">${tag}</span>` +
+      `<div class="party-hp"><div class="party-hp-fill"></div></div>` +
+      `</div>`;
+  }).join('');
+}
+function showGameHud(show) {
+  $('party').hidden = !show;
+  $('minimap').hidden = !show;
+  $('hotbar').hidden = !show;
+  $('panel').hidden = show;
+}
+
+/* ---------- 小地圖 ---------- */
+const mmCv = $('minimapCv');
+const mmCtx = mmCv ? mmCv.getContext('2d') : null;
+const MM_SIZE = 140;
+const MM_SCALE = MM_SIZE / (ARENA_R * 2.6);
+function drawMinimap() {
+  if (!mmCtx || $('minimap').hidden) return;
+  const g = mmCtx;
+  const cx = MM_SIZE / 2, cy = MM_SIZE / 2;
+  g.clearRect(0, 0, MM_SIZE, MM_SIZE);
+
+  // 場地圓
+  g.beginPath();
+  g.arc(cx, cy, ARENA_R * MM_SCALE, 0, Math.PI * 2);
+  g.fillStyle = 'rgba(60, 45, 35, 0.6)';
+  g.fill();
+  g.strokeStyle = 'rgba(100, 180, 255, 0.5)';
+  g.lineWidth = 1.5;
+  g.stroke();
+
+  // 十字線
+  g.strokeStyle = 'rgba(200, 190, 170, 0.15)';
+  g.lineWidth = 0.5;
+  g.beginPath();
+  g.moveTo(cx, cy - ARENA_R * MM_SCALE);
+  g.lineTo(cx, cy + ARENA_R * MM_SCALE);
+  g.moveTo(cx - ARENA_R * MM_SCALE, cy);
+  g.lineTo(cx + ARENA_R * MM_SCALE, cy);
+  g.stroke();
+
+  // 場標
+  Object.entries(WAYMARKS).forEach(([l, w]) => {
+    const mx = cx + w.x * MM_SCALE;
+    const my = cy + w.z * MM_SCALE;
+    g.fillStyle = w.col;
+    g.font = '700 9px system-ui,sans-serif';
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    g.fillText(l, mx, my);
+  });
+
+  // BOSS
+  g.fillStyle = '#ff6a5a';
+  g.beginPath();
+  g.arc(cx + bossSt.x * MM_SCALE, cy + bossSt.z * MM_SCALE, 3, 0, Math.PI * 2);
+  g.fill();
+
+  // 隊員
+  members.forEach((m) => {
+    const mx = cx + m.x * MM_SCALE;
+    const my = cy + m.z * MM_SCALE;
+    if (m.isPlayer) {
+      g.fillStyle = '#e9c46a';
+      g.beginPath();
+      g.arc(mx, my, 3.5, 0, Math.PI * 2);
+      g.fill();
+      // 朝向箭頭
+      g.strokeStyle = '#e9c46a';
+      g.lineWidth = 1.5;
+      const fwd = 6;
+      g.beginPath();
+      g.moveTo(mx, my);
+      g.lineTo(mx - Math.sin(camYaw) * fwd, my - Math.cos(camYaw) * fwd);
+      g.stroke();
+    } else {
+      const info = ROLE_INFO[m.id];
+      g.fillStyle = '#' + info.col.toString(16).padStart(6, '0');
+      g.beginPath();
+      g.arc(mx, my, 2.5, 0, Math.PI * 2);
+      g.fill();
+    }
+    // 名字
+    g.fillStyle = m.isPlayer ? '#e9c46a' : 'rgba(240,230,220,0.7)';
+    g.font = '500 7px system-ui,sans-serif';
+    g.textAlign = 'center';
+    g.fillText(m.id, mx, my - 5);
+  });
+
+  // 北向標記
+  g.fillStyle = 'rgba(255, 90, 90, 0.8)';
+  g.font = '700 10px system-ui,sans-serif';
+  g.textAlign = 'center';
+  g.fillText('N', cx, 10);
+}
+
+/* ---------- 提示圈 ---------- */
 const hintRing = new T.Group();
 hintRing.add(ringMesh(0, 0, 0.5, 0.75, 0xffd34a, 0.95, 0.12), circleMesh(0, 0, 0.18, 0xffd34a, 0.95, 0.12));
 hintRing.renderOrder = 10;
@@ -97,7 +210,6 @@ hintRing.children.forEach((c) => (c.renderOrder = 10));
 hintRing.visible = false;
 scene.add(hintRing);
 function updateHint() {
-  // 自動模式也顯示（標出角色接下來要去的位置）；測試掛鉤不顯示
   if (!(cfg.hintMe || cfg.auto) || state !== 'running' || !planFn || window.__autopilot) {
     hintRing.visible = false;
     return;
@@ -128,9 +240,13 @@ function updateCamera() {
     tz + Math.cos(camYaw) * cp * camDist,
   );
   camera.lookAt(tx, 1.8 + player.y * 0.5, tz);
+  if (bossAnim.shake > 0.02) {
+    camera.position.x += (Math.random() - 0.5) * bossAnim.shake;
+    camera.position.y += (Math.random() - 0.5) * bossAnim.shake;
+  }
 }
 
-/* 推進一步模擬：時間軸事件、移動、特效 */
+/* ---------- 模擬步進 ---------- */
 function simulate(dt) {
   dtRun = state === 'running' ? dt : 0;
   if (state === 'running') {
@@ -141,11 +257,14 @@ function simulate(dt) {
     }
     if (state === 'running') ticks = ticks.filter((fn) => !fn());
   }
+  updateBossAnim(dt);
+  updateScene(dt);
   updatePlayer(dt);
   updateNpcs(dt);
   members.forEach((m) => {
     updateJump(m, dt);
     m.obj.position.set(m.x, m.y, m.z);
+    animateMember(m, dt);
   });
   for (let i = fx.length - 1; i >= 0; i--) {
     const f = fx[i];
@@ -159,35 +278,45 @@ function simulate(dt) {
   }
 }
 
-// 玩家走到王的模型底下時，王變半透明，才看得到自己和地面範圍
-const bossMats = [];
+const bossMats = new Map();
 boss.traverse((o) => {
-  if (o.material && o.material.isMeshStandardMaterial && !bossMats.includes(o.material)) bossMats.push(o.material);
+  if (!o.material || !o.material.isMeshStandardMaterial) return;
+  const { transparent, opacity } = o.material;
+  bossMats.set(o.material, { transparent, opacity });
 });
+const sight = new T.Raycaster();
+const sightTo = new T.Vector3();
 let bossFaded = false;
+// 只有王真的擋在鏡頭和自己角色之間才淡化
 function updateBossFade() {
-  const near = !!player && dist(player, bossSt) < 9;
-  if (near === bossFaded) return;
-  bossFaded = near;
-  bossMats.forEach((m) => {
-    m.transparent = near;
-    m.opacity = near ? 0.35 : 1;
-    m.depthWrite = !near;
+  let blocked = false;
+  if (player) {
+    sightTo.set(player.x, player.y + 1, player.z).sub(camera.position);
+    const far = sightTo.length();
+    sight.set(camera.position, sightTo.normalize());
+    sight.far = far;
+    boss.updateMatrixWorld();
+    blocked = sight.intersectObjects(bossParts.hit, false).length > 0;
+  }
+  if (blocked === bossFaded) return;
+  bossFaded = blocked;
+  bossMats.forEach((orig, m) => {
+    m.transparent = blocked || orig.transparent;
+    m.opacity = blocked ? orig.opacity * 0.5 : orig.opacity;
     m.needsUpdate = true;
   });
 }
 
-/* 畫面：相機、HUD、渲染 */
 function render() {
-  updateBossFade();
   updateCamera();
+  updateBossFade();
   updateHint();
   updateCastHud();
   updateMeHud();
+  drawMinimap();
   renderer.render(scene, camera);
 }
 
-/* 主迴圈。window.__substeps 只給自動測試用（一幀跑多步，加快模擬） */
 const clock = new T.Clock();
 function frame() {
   const dt = Math.min(clock.getDelta(), 0.05);
