@@ -52,8 +52,9 @@ function updatePlayer(dt) {
     fz = -Math.cos(camYaw),
     rx = Math.cos(camYaw),
     rz = -Math.sin(camYaw);
-  player.x += (fx_ * f + rx * r) * SPEED * dt;
-  player.z += (fz * f + rz * r) * SPEED * dt;
+  const speed = SPEED * (sprintLeft() > 0 ? SPRINT.rate : 1);
+  player.x += (fx_ * f + rx * r) * speed * dt;
+  player.z += (fz * f + rz * r) * speed * dt;
   clampArena(player);
 }
 function updateNpcs(dt) {
@@ -101,7 +102,7 @@ function buildPartyList() {
   el.innerHTML = members.map((m) => {
     const cls = ROLE_CLASS[m.id];
     const me = m.isPlayer ? ' me' : '';
-    const tag = m.isPlayer ? '你' : 'サポート';
+    const tag = m.isPlayer ? '你' : 'NPC';
     return `<div class="party-row${me}" data-id="${m.id}">` +
       `<div class="party-icon ${cls}">${ROLE_ICON_TEXT[m.id]}</div>` +
       `<span class="party-name">${m.id} ${m.isPlayer ? '你' : ROLE_NAMES[m.id]}</span>` +
@@ -115,6 +116,15 @@ function showGameHud(show) {
   $('minimap').hidden = !show;
   $('hotbar').hidden = !show;
   $('panel').hidden = show;
+}
+
+// 技能欄：生效中顯示剩餘秒數，冷卻中蓋暗色倒數
+function updateSprintHud() {
+  const left = sprintLeft(),
+    wait = sprintWait();
+  $('sprint').classList.toggle('on', left > 0);
+  $('sprint').classList.toggle('wait', left <= 0 && wait > 0);
+  $('sprintCd').textContent = left > 0 ? Math.ceil(left) : wait > 0 ? Math.ceil(wait) : '';
 }
 
 /* ---------- 小地圖 ---------- */
@@ -313,6 +323,7 @@ function render() {
   updateHint();
   updateCastHud();
   updateMeHud();
+  updateSprintHud();
   drawMinimap();
   renderer.render(scene, camera);
 }
