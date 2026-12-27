@@ -95,8 +95,7 @@ function resetWorld() {
   isP2 = false;
   siegeColor = null;
   bossHome();
-  bossParts.tail.rotation.y = 0;
-  bossParts.tail.rotation.x = 0;
+  animReset();
   pendingCrystals = null;
 }
 
@@ -112,6 +111,8 @@ function start() {
   t = 0;
   state = 'running';
   placeIdle();
+  buildPartyList();
+  showGameHud(true);
   $('banner').hidden = true;
   $('cast').hidden = true;
   $('panel').open = false;
@@ -147,8 +148,12 @@ function fail(title, reasons) {
   const b = $('banner');
   b.className = 'hud box ng';
   b.hidden = false;
-  b.innerHTML = `<h2>${title} 失敗</h2>${reasons.map((r) => `<p>${r}</p>`).join('')}<p class="sub">按 Enter 再來一次</p>`;
+  b.innerHTML = `<h2>${title} 失敗</h2>${reasons.map((r) => `<p>${r}</p>`).join('')}` +
+    `<div class="banner-actions"><button class="primary" onclick="start()">再來一次</button>` +
+    `<button onclick="$('panel').hidden=false;$('panel').open=true;$('banner').hidden=true;">回設定</button></div>` +
+    `<p class="sub">或按 Enter 重來</p>`;
   $('cast').hidden = true;
+  showGameHud(false);
   updateMeHud();
 }
 function finish(title) {
@@ -160,8 +165,12 @@ function finish(title) {
   const b = $('banner');
   b.className = 'hud box ok';
   b.hidden = false;
-  b.innerHTML = `<h2>${title}</h2>${finishNote ? `<p>${finishNote}</p>` : ''}<p class="sub">按 Enter 再來一次</p>`;
+  b.innerHTML = `<h2>${title}</h2>${finishNote ? `<p>${finishNote}</p>` : ''}` +
+    `<div class="banner-actions"><button class="primary" onclick="start()">再來一次</button>` +
+    `<button onclick="$('panel').hidden=false;$('panel').open=true;$('banner').hidden=true;">回設定</button></div>` +
+    `<p class="sub">或按 Enter 重來</p>`;
   $('cast').hidden = true;
+  showGameHud(false);
   members.forEach((m) => setTag(m, ''));
   updateMeHud();
 }

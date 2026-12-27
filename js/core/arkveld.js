@@ -12,11 +12,16 @@ const homePos = () => (homeBase === 'C' ? { x: 0, z: 0 } : { x: 0, z: -12 });
 const idle = (m) => ({ x: IDLE[m.id].x, z: IDLE[m.id].z + (homeBase === 'C' ? 12 : 0) });
 const TARGET_R = 7.8; // 王腳下紅圈（目標圈）半徑
 const BLOW_OVER = 6; // 鎖刃敲打會越過中線 6 公尺（紅圈的外緣還有一小圈是安全的）
-function placeBoss(x, z, face = bossSt.face) {
+// gliding：衝鋒途中逐格移動，不需要另外補小跳動畫
+function placeBoss(x, z, face = bossSt.face, gliding = false) {
+  const x0 = bossSt.x,
+    z0 = bossSt.z,
+    r0 = boss.rotation.y;
   Object.assign(bossSt, { x, z, face });
   boss.position.set(x, 0, z);
   const d = dirOf(face);
   boss.rotation.y = Math.atan2(d.x, d.z);
+  animBossMoved(x0 - x, z0 - z, r0 - boss.rotation.y, !gliding);
 }
 const bFwd = () => dirOf(bossSt.face);
 const bRight = () => dirOf(bossSt.face + 90); // 王自己的右手方向
@@ -29,15 +34,16 @@ const local = (f, r, b = bossSt) => {
 };
 const faceTo = (from, to) => angOfPt(to, from);
 // 王移動（突進／跳躍）：dur 秒內移到 (x,z)，最後面向 face
-function dashBoss(x, z, dur, face) {
+function dashBoss(x, z, dur, face, height = 2.6, arms = true) {
+  animLeap(dur, height, arms);
   const x0 = bossSt.x,
     z0 = bossSt.z,
     t0 = t;
   const f = face === undefined ? faceTo(bossSt, { x, z }) : face;
-  placeBoss(x0, z0, faceTo(bossSt, { x, z }));
+  placeBoss(x0, z0, faceTo(bossSt, { x, z }), true);
   tick(() => {
     const k = Math.min(1, (t - t0) / dur);
-    placeBoss(x0 + (x - x0) * k, z0 + (z - z0) * k, k >= 1 ? f : bossSt.face);
+    placeBoss(x0 + (x - x0) * k, z0 + (z - z0) * k, k >= 1 ? f : bossSt.face, true);
     return k >= 1;
   });
 }
