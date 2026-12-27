@@ -78,6 +78,18 @@ function renderTl() {
     .join('');
 }
 
+/* ---------- 衝刺 ---------- */
+// 數值同遊戲內戰鬥中：移動速度 +30%、持續 10 秒、冷卻 60 秒
+const SPRINT = { rate: 1.3, len: 10, cd: 60 };
+let sprintAt = -Infinity; // 上次發動的時間（跟著 t 走）
+const sprintLeft = () => (state === 'running' ? Math.max(0, sprintAt + SPRINT.len - t) : 0);
+const sprintWait = () => (state === 'running' ? Math.max(0, sprintAt + SPRINT.cd - t) : 0);
+function useSprint() {
+  // 自動模式由程式走位，不能用衝刺
+  if (state !== 'running' || !player || player.dead || autoOn() || sprintWait() > 0) return;
+  sprintAt = t;
+}
+
 function placeIdle() {
   buildMembers(cfg.role);
   members.forEach((m) => {
@@ -109,6 +121,7 @@ function start() {
   finishNote = '';
   planFn = null;
   t = 0;
+  sprintAt = -Infinity;
   state = 'running';
   placeIdle();
   buildPartyList();
