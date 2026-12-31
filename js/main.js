@@ -22,7 +22,7 @@ function moveToward(m, dt) {
   m.z += (dz / d) * s;
 }
 function jump() {
-  if (!player || player.dead || player.y > 0.01) return;
+  if (!player || player.dead || paused || player.y > 0.01) return;
   player.vy = 7.5;
 }
 function updateJump(m, dt) {
@@ -92,10 +92,10 @@ function updateCastHud() {
 /* ---------- 隊伍列表 ---------- */
 const ROLE_NAMES = {
   MT: '戰士', ST: '暗騎', H1: '白魔', H2: '學者',
-  D1: '武僧', D2: '龍騎', D3: '黑魔', D4: '機工',
+  D1: '武僧', D2: '龍騎', D3: '機工', D4: '黑魔',
 };
 const ROLE_CLASS = { MT: 'tank', ST: 'tank', H1: 'heal', H2: 'heal', D1: 'dps', D2: 'dps', D3: 'dps', D4: 'dps' };
-const ROLE_ICON_TEXT = { MT: '劍', ST: '暗', H1: '白', H2: '學', D1: '武', D2: '龍', D3: '黑', D4: '機' };
+const ROLE_ICON_TEXT = { MT: '劍', ST: '暗', H1: '白', H2: '學', D1: '武', D2: '龍', D3: '機', D4: '黑' };
 function buildPartyList() {
   const el = $('partyList');
   if (!el) return;
@@ -250,7 +250,7 @@ function updateCamera() {
     tz + Math.cos(camYaw) * cp * camDist,
   );
   camera.lookAt(tx, 1.8 + player.y * 0.5, tz);
-  if (bossAnim.shake > 0.02) {
+  if (bossAnim.shake > 0.02 && !paused) {
     camera.position.x += (Math.random() - 0.5) * bossAnim.shake;
     camera.position.y += (Math.random() - 0.5) * bossAnim.shake;
   }
@@ -324,6 +324,7 @@ function render() {
   updateCastHud();
   updateMeHud();
   updateSprintHud();
+  updateMissLog();
   drawMinimap();
   renderer.render(scene, camera);
 }
@@ -332,7 +333,7 @@ const clock = new T.Clock();
 function frame() {
   const dt = Math.min(clock.getDelta(), 0.05);
   const steps = window.__substeps || 1;
-  for (let i = 0; i < steps; i++) simulate(dt);
+  if (!paused) for (let i = 0; i < steps; i++) simulate(dt);
   render();
   requestAnimationFrame(frame);
 }
