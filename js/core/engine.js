@@ -8,7 +8,7 @@
 let cfg = {};
 const VAR_IDS = ['blowVar', 'lineVar', 'rushVar', 'tailVar', 'towerVar', 'chaseVar', 'wrathVar', 'exaVar'];
 function readCfg() {
-  cfg = { mode: $('mode').value, role: $('role').value, hintMe: $('hintMe').checked, auto: $('autoMe').checked };
+  cfg = { mode: $('mode').value, role: $('role').value, hintMe: $('hintMe').checked, auto: $('autoMe').checked, noStop: $('noStop').checked };
   VAR_IDS.forEach((id) => (cfg[id] = $(id).value));
 }
 // 依設定（或測試掛鉤 window.__forceX）決定變體
@@ -49,7 +49,9 @@ let state = 'idle',
   advice = '',
   planFn = null,
   finishNote = '',
-  tl = [];
+  tl = [],
+  paused = false,
+  misses = []; // 「不中斷」模式記下的失誤：{ at, title, reasons, step }
 function at(time, fn) {
   events.push({ at: time, fn });
   events.sort((a, b) => a.at - b.at);
@@ -86,8 +88,61 @@ const sprintLeft = () => (state === 'running' ? Math.max(0, sprintAt + SPRINT.le
 const sprintWait = () => (state === 'running' ? Math.max(0, sprintAt + SPRINT.cd - t) : 0);
 function useSprint() {
   // 自動模式由程式走位，不能用衝刺
-  if (state !== 'running' || !player || player.dead || autoOn() || sprintWait() > 0) return;
+  if (state !== 'running' || !player || player.dead || paused || autoOn() || sprintWait() > 0) return;
   sprintAt = t;
+}
+
+/* ---------- 暫停：時間、走位、王的動作全部停住，鏡頭還能轉 ---------- */
+function setPause(on) {
+  paused = on && state === 'running';
+  $('pauseBox').hidden = !paused;
+  $('pause').classList.toggle('on', paused);
+}
+const togglePause = () => setPause(!paused);
+// 中途放棄，回到設定面板
+function quitRun() {
+  setPause(false);
+  events = [];
+  ticks = [];
+  state = 'done';
+  members.forEach((m) => setTag(m, ''));
+  $('cast').hidden = true;
+  $('timeline').hidden = true;
+  showGameHud(false);
+  $('panel').hidden = false;
+  $('panel').open = true;
+  updateMeHud();
+}
+
+/* ---------- 不中斷模式的失誤紀錄 ---------- */
+function addMiss(title, reasons) {
+  // 光束這類每 0.4 秒判定一次的，同一招連續被打到只算一次
+  const last = misses[misses.length - 1];
+  const same = last && last.title === title && t - last.seen < 1;
+  const i = tl.findIndex((e) => e.cls === 'now');
+  if (same) last.seen = t;
+  else misses.push({ at: t, seen: t, title, reasons, step: i });
+  if (i >= 0) tl[i].miss = true;
+  if (!same) showMiss(misses[misses.length - 1]);
+}
+function showMiss(m) {
+  const el = document.createElement('div');
+  el.className = 'miss';
+  const more = m.reasons.length > 2 ? `<p>…等 ${m.reasons.length} 項</p>` : '';
+  el.innerHTML = `<b>${m.title}</b>${m.reasons.slice(0, 2).map((r) => `<p>${r}</p>`).join('')}${more}`;
+  m.el = el;
+  $('missLog').prepend(el);
+  while ($('missLog').children.length > 3) $('missLog').lastChild.remove();
+  $('missCount').textContent = `失誤 ${misses.length} 次`;
+}
+// 提示留 6 秒（跟著遊戲時間，暫停時不會消失）
+function updateMissLog() {
+  misses.forEach((m) => {
+    if (m.el && t - m.at > 6) {
+      m.el.remove();
+      m.el = null;
+    }
+  });
 }
 
 function placeIdle() {
@@ -114,6 +169,10 @@ function resetWorld() {
 function start() {
   readCfg();
   resetWorld();
+  setPause(false);
+  misses = [];
+  $('missLog').innerHTML = '';
+  $('missCount').textContent = '';
   events = [];
   ticks = [];
   cast = null;
@@ -139,7 +198,7 @@ function start() {
     tlMark(i, 'now');
     isP2 = list[i].grp === 'p2';
     list[i].fn(() => {
-      tlMark(i, 'ok');
+      tlMark(i, tl[i].miss ? 'ng' : 'ok');
       i++;
       cast = null;
       at(t + 1.2, go);
@@ -150,8 +209,13 @@ function start() {
 }
 
 /* ---------- 結果 ---------- */
+// 回傳 true 代表「不中斷」模式：記下失誤後機制照常往下走
 function fail(title, reasons) {
-  if (state !== 'running') return;
+  if (state !== 'running') return false;
+  if (cfg.noStop) {
+    addMiss(title, reasons);
+    return true;
+  }
   state = 'done';
   stats.tries++;
   saveStats();
@@ -168,17 +232,26 @@ function fail(title, reasons) {
   $('cast').hidden = true;
   showGameHud(false);
   updateMeHud();
+  return false;
 }
 function finish(title) {
   if (state !== 'running') return;
   state = 'done';
   stats.tries++;
-  stats.clears++;
+  if (!misses.length) stats.clears++;
   saveStats();
   const b = $('banner');
-  b.className = 'hud box ok';
+  b.className = 'hud box ' + (misses.length ? 'ng' : 'ok');
   b.hidden = false;
-  b.innerHTML = `<h2>${title}</h2>${finishNote ? `<p>${finishNote}</p>` : ''}` +
+  const list = misses
+    .map((m) => {
+      const step = tl.length > 1 && m.step >= 0 ? `${m.step + 1}. ` : '';
+      return `<li><b>${step}${m.title}</b>${m.reasons.map((r) => `<p>${r}</p>`).join('')}</li>`;
+    })
+    .join('');
+  $('missLog').innerHTML = '';
+  b.innerHTML = `<h2>${title}${misses.length ? `，失誤 ${misses.length} 次` : ''}</h2>${finishNote ? `<p>${finishNote}</p>` : ''}` +
+    (list ? `<ul class="miss-list">${list}</ul>` : '') +
     `<div class="banner-actions"><button class="primary" onclick="start()">再來一次</button>` +
     `<button onclick="$('panel').hidden=false;$('panel').open=true;$('banner').hidden=true;">回設定</button></div>` +
     `<p class="sub">或按 Enter 重來</p>`;
@@ -190,7 +263,7 @@ function finish(title) {
 
 
 /* ---------- 共用判定小工具 ---------- */
-// 判定：對每個隊員跑 test(m) → 回傳失敗原因字串或空
+// 判定：對每個隊員跑 test(m) → 回傳失敗原因字串或空。回傳 true 代表機制可以繼續
 function judge(title, test) {
   if (state !== 'running') return false;
   const reasons = [];
@@ -198,11 +271,7 @@ function judge(title, test) {
     const r = test(m);
     if (r) reasons.push(r);
   });
-  if (reasons.length) {
-    fail(title, reasons);
-    return false;
-  }
-  return true;
+  return reasons.length ? fail(title, reasons) : true;
 }
 // 易傷（魔法受傷加重）：給 sec 秒
 function giveVuln(m, sec) {

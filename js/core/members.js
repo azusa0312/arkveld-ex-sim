@@ -33,7 +33,7 @@ const darkMat = std(0x2b2630, 0.8);
 const steelMat = std(0xd8dde8, 0.3, 0.7);
 const woodMat = std(0x8a5a34, 0.8);
 const goldMat = std(0xe9c46a, 0.35, 0.6);
-const HAIR = { MT: 0x8a3b22, ST: 0x26222e, H1: 0xe8e4f0, H2: 0xc99a4a, D1: 0x3a2a20, D2: 0x9a2f3a, D3: 0x3b2a55, D4: 0xb86b2a };
+const HAIR = { MT: 0x8a3b22, ST: 0x26222e, H1: 0xe8e4f0, H2: 0xc99a4a, D1: 0x3a2a20, D2: 0x9a2f3a, D3: 0xb86b2a, D4: 0x3b2a55 };
 
 function part(geo, mat, parent, x = 0, y = 0, z = 0) {
   const m = new T.Mesh(geo, mat);
@@ -80,16 +80,16 @@ function buildFigure(id, color) {
     sw.rotation.x = 0.5;
     part(memberGeo.blade, steelMat, sw);
     part(memberGeo.guard, goldMat, sw, 0, 0.05, 0);
-  } else if (id === 'H1' || id === 'H2' || id === 'D3' || id === 'D2') {
+  } else if (id === 'H1' || id === 'H2' || id === 'D4' || id === 'D2') {
     const st = hold(right);
     st.rotation.x = 0.18;
     part(memberGeo.pole, id === 'D2' ? steelMat : woodMat, st, 0, 0.25, 0);
     if (id === 'D2') part(memberGeo.tip, steelMat, st, 0, 1.15, 0).scale.set(1, 1.6, 0.5);
     else {
-      const glow = id === 'D3' ? 0xb77bff : 0x9dffc4;
+      const glow = id === 'D4' ? 0xb77bff : 0x9dffc4;
       part(memberGeo.orb, std(glow, 0.3, 0.1, { emissive: glow, emissiveIntensity: 0.9 }), st, 0, 1.08, 0);
     }
-  } else if (id === 'D4') {
+  } else if (id === 'D3') {
     const gun = hold(right);
     part(memberGeo.gun, darkMat, gun, 0, 0, 0.2);
     part(memberGeo.pole, steelMat, gun, 0, 0.02, 0.62).rotation.x = Math.PI / 2;
@@ -97,7 +97,7 @@ function buildFigure(id, color) {
   } else {
     arms.forEach((a) => part(memberGeo.fist, goldMat, a, 0, -0.55, 0).scale.setScalar(1.15));
   }
-  if (id === 'D3') {
+  if (id === 'D4') {
     part(memberGeo.hatBrim, deep, fig, 0, 1.55, 0);
     part(memberGeo.hatTop, deep, fig, 0, 1.78, -0.02).rotation.x = -0.15;
   }

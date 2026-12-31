@@ -225,11 +225,7 @@ function resolveTowers(title, towers) {
       reasons.push(`${where(tw)}的大塔有非坦克踩：${inside.filter((m) => !m.tank).map((m) => m.id).join('、')}（大塔只給坦克）。`);
     if (!tw.big && inside.some((m) => m.tank)) reasons.push(`${where(tw)}的小塔有坦克踩：坦克要去大塔。`);
   });
-  if (reasons.length) {
-    fail(title, reasons);
-    return false;
-  }
-  return true;
+  return reasons.length ? fail(title, reasons) : true;
 }
 // 最後一次黃圈不能蓋住塔（蓋住的話塔裡沒有地方可以站）
 function puddleOnTower(rec, towers, title) {
