@@ -121,48 +121,109 @@ function boomCrystal(cr) {
   );
 }
 
+/* 結晶連鎖（照影片逐格核對）：步進的圓碰到後 1.7 秒爆炸；被別的結晶炸到則再過 1.2 秒爆炸。
+ * 小結晶離大結晶約 11～12 公尺，所以多半是大結晶先爆，再把旁邊的小結晶引爆。
+ * hits：每一下圓形的 { at, c }。回傳照時間排好的 { at, cr } */
+const CRY_BY_EXA = 1.7,
+  CRY_BY_CRY = 1.2,
+  CRY_BODY = 0.7; // 結晶本身的半徑
+function crystalChain(crystals, hits) {
+  const when = new Map();
+  crystals.forEach((cr) => {
+    const h = hits.filter((e) => dist(e.c, cr) < EXA_R).map((e) => e.at);
+    when.set(cr, h.length ? Math.min(...h) + CRY_BY_EXA : Infinity);
+  });
+  const out = [],
+    left = new Set(crystals);
+  while (left.size) {
+    const cr = [...left].sort((p, q) => when.get(p) - when.get(q))[0];
+    left.delete(cr);
+    const tm = when.get(cr);
+    if (tm === Infinity) break; // 沒有被任何東西碰到
+    out.push({ at: tm, cr });
+    left.forEach((o) => {
+      if (dist(o, cr) < cr.r + CRY_BODY) when.set(o, Math.min(when.get(o), tm + CRY_BY_CRY));
+    });
+  }
+  return out;
+}
+// 排程爆炸；爆炸前 0.8 秒亮出範圍
+function crystalBooms(booms) {
+  booms.forEach(({ at: tm, cr }) => {
+    at(Math.max(t, tm - 0.8), () => state === 'running' && omen(circleMesh(cr.x, cr.z, cr.r, 0xffb347, 0.25), 0.85));
+    at(tm, () => boomCrystal(cr));
+  });
+}
+// 把圓形和結晶爆炸排成同一條時間軸，算出安全路線（planPath 用）
+function safeRoute(hits, booms, start, prefer, margins = [1, 0.7]) {
+  const ev = [...hits.map((e) => ({ at: e.at, c: e.c, r: EXA_R })), ...booms.map((b) => ({ at: b.at, c: b.cr, r: b.cr.r }))];
+  const times = [...new Set(ev.map((e) => +e.at.toFixed(2)))].sort((p, q) => p - q);
+  for (const mg of margins) {
+    const haz = times.map((tm) => {
+      const now = ev.filter((e) => Math.abs(e.at - tm) < 0.02);
+      return (p) => now.some((e) => dist(p, e.c) < e.r + mg);
+    });
+    const path = planPath(times, haz, start, prefer);
+    if (path) return { times, path };
+  }
+  return null;
+}
+
 /* ---------- 波狀龍閃（第一階段）：從場中往四個方向，十字 → 斜角 → 十字 → 斜角 ----------
- * 每個方向 3 下（離場中 6、14、22）。第一輪後 1.7 秒結晶全部爆炸；第 3、4 輪同時有龍光擴散（隨機兩人）。 */
+ * 每個方向 3 下（離場中 6、14、22）。第一輪會引爆結晶（大的先爆，再引爆小的）；第 3、4 輪同時有龍光擴散（隨機四人）。 */
 const WAVE_AT = [5, 12, 20.1, 28.2];
 function waveCenter(towers, next) {
   homeBase = 'C';
   bossHome();
   const crystals = makeCrystals(towers, 14);
   const t1 = t;
-  setCast('波狀龍閃', '圓形從場中往四個方向推出去：＋ → × → ＋ → ×；結晶也會爆炸', 5);
-  advice = '第 1 輪：站在兩條路線的夾角，而且要離大結晶 12 公尺以上。';
-  // 第一輪：四個斜角中，找離結晶都夠遠的兩個位置（兩組各一個）
-  const hz = [
-    (p) => crystals.some((c) => dist(p, c) < c.r + 0.9),
-    (p) => [0, 90, 180, 270].some((a) => [6, 14, 22].some((r) => dist(p, posAt(a, r)) < EXA_R + 0.9)),
-  ];
-  const cand = [315, 45, 135, 225]
-    .map((a) => ({ a, p: nearestSafe(posAt(a, 17), hz) }))
-    .filter((c) => !hz.some((h) => h(c.p)))
-    .sort((p, q) => dist(p.p, posAt(p.a, 17)) - dist(q.p, posAt(q.a, 17)));
-  const gM = cand[0] || { a: 315, p: posAt(315, 17) };
-  const gS = cand.slice(1).sort((p, q) => angDiff(q.a, gM.a) - angDiff(p.a, gM.a))[0] || gM;
-  // 兩組各去離自己比較近的那一邊（看走最遠的人）
-  const far = (g) => Math.max(...members.map((m) => dist(m, g[m.grp].p)));
-  const A = { M: gM, S: gS },
-    B = { M: gS, S: gM };
-  const base = far(A) <= far(B) + 1 ? A : B;
+  setCast('波狀龍閃', '圓形從場中往四個方向推出去：＋ → × → ＋ → ×；大結晶先爆，再引爆小結晶', 5);
+  advice = '第 1 輪：站在兩條路線的夾角、離大結晶 12 公尺以上；大結晶爆完就走過去，避開旁邊接著爆的小結晶。';
+  const hits = [];
+  [0, 90, 180, 270].forEach((a) => [6, 14, 22].forEach((r, n) => hits.push({ at: t1 + WAVE_AT[0] + 1.1 * n, c: posAt(a, r) })));
+  const booms = crystalChain(crystals, hits);
+  crystalBooms(booms);
+  const boomEnd = booms.length ? booms[booms.length - 1].at : t1 + 9;
+  // 四個夾角各算一條路線，兩組選不同的夾角，讓走最遠的人路程最短
+  const routes = [315, 45, 135, 225]
+    .map((a) => ({ a, r: safeRoute(hits, booms, posAt(a, 16), posAt(a + 45, 11)) }))
+    .filter((c) => c.r);
+  window.__waveNoPath = routes.length < 2;
+  if (!routes.length) return next();
+  const far = (g, c) => Math.max(...members.filter((m) => m.grp === g).map((m) => dist(m, c.r.path[0])));
+  let base = null,
+    bestFar = Infinity;
+  routes.forEach((cM) =>
+    routes.forEach((cS) => {
+      if (cM === cS && routes.length > 1) return;
+      const f = Math.max(far('M', cM), far('S', cS)) + (angDiff(cM.a, cS.a) < 100 ? 1 : 0);
+      if (f < bestFar) {
+        bestFar = f;
+        base = { M: cM, S: cS };
+      }
+    }),
+  );
   let round = 0,
     marked = [];
+  const gapOf = new Map(); // 被點名的人 → 要去的夾角
   setPlan((m) => {
     const b = base[m.grp];
     const jit = dirOf(ROLE_IDS.indexOf(m.id) * 90);
-    if (round === 0) return add(b.p, jit, 0.35);
-    // 之後每一輪順時針轉 45 度；被點名的人再多轉 90 度，離開隊友
-    const a = b.a + 45 * round + (marked.includes(m) ? 90 : 0);
-    return add(posAt(a, 11), jit, 0.6);
+    if (round === 0) {
+      let n = b.r.times.findIndex((tm) => t < tm);
+      if (n < 0) n = b.r.times.length - 1;
+      return add(b.r.path[n], jit, 0.35);
+    }
+    // 之後每一輪轉 45 度；龍光擴散時，被點名的四人各去一個夾角的場邊，其他人留在夾角內側
+    if (gapOf.has(m)) return posAt(gapOf.get(m), 18.3);
+    return add(posAt(b.a + 45 * round, marked.length ? 10.3 : 11), jit, marked.length ? 0.35 : 0.6);
   });
   WAVE_AT.forEach((w, i) => {
     animDoubleSlam(t1 + w, i ? 0.7 : 1);
     const off = i % 2 ? 45 : 0;
     at(t1 + Math.max(0, w - 5), () => {
       if (state !== 'running') return;
-      if (i) setCast('波狀龍閃', `第 ${i + 1} 輪：${off ? '斜角方向 ×' : '十字方向 ＋'}${i > 1 ? '＋龍光擴散（點名兩人）' : ''}`, 5);
+      if (i) setCast('波狀龍閃', `第 ${i + 1} 輪：${off ? '斜角方向 ×' : '十字方向 ＋'}${i > 1 ? '＋龍光擴散（點名四人）' : ''}`, 5);
       [0, 90, 180, 270].forEach((a) => {
         const d = dirOf(a + off);
         exaflare('波狀龍閃', posAt(a + off, 6), d, 3, 8, 1.1, EXA_R, t1 + w);
@@ -171,14 +232,35 @@ function waveCenter(towers, next) {
     if (i > 1)
       at(t1 + w - 5, () => {
         if (state !== 'running') return;
-        marked = [pick(members.filter((m) => m.grp === 'M')), pick(members.filter((m) => m.grp === 'S'))];
+        marked = shuffle(members).slice(0, 4);
+        // 四個夾角分給四個人，讓走最遠的人路程最短
+        const gaps = [0, 90, 180, 270].map((a) => a + 45 - off);
+        let bestD = Infinity,
+          bestG = gaps;
+        const tryAll = (left, got) => {
+          if (!left.length) {
+            const d = Math.max(...got.map((a, n) => dist(marked[n], posAt(a, 18.3))));
+            if (d < bestD) {
+              bestD = d;
+              bestG = got;
+            }
+            return;
+          }
+          left.forEach((a) => tryAll(left.filter((x) => x !== a), [...got, a]));
+        };
+        tryAll(gaps, []);
+        gapOf.clear();
+        marked.forEach((m, n) => gapOf.set(m, bestG[n]));
         marked.forEach((m) => setTag(m, '擴散', '#ffb07a'));
         spreadOmens(5, marked);
-        advice = `站在夾角；${marked.map((m) => m.id).join('、')} 被點名龍光擴散，去旁邊沒有人的夾角。`;
+        advice = gapOf.has(player)
+          ? `你被點名龍光擴散：去${where(posAt(gapOf.get(player), 18))}夾角的場邊，和其他人隔 ${SPREAD_R} 公尺以上。`
+          : `${marked.map((m) => m.id).join('、')} 被點名龍光擴散，各站一個夾角的場邊；你站在夾角內側，離他們 ${SPREAD_R} 公尺以上。`;
       });
-    at(t1 + w + 2.3, () => {
+    at(i ? t1 + w + 2.3 : Math.max(t1 + w + 2.3, boomEnd + 0.05), () => {
       if (i < 3 && state === 'running') {
         marked = [];
+        gapOf.clear();
         round = i + 1;
         if (i < 1) advice = '每一輪轉 45 度：走到剛炸完的路線上（離場中約 11 公尺）。';
       }
@@ -190,12 +272,11 @@ function waveCenter(towers, next) {
         resolveSpread('龍光擴散', marked);
       });
   });
-  at(t1 + 6.7, () => crystals.forEach(boomCrystal));
   at(t1 + 30.6, () => state === 'running' && next());
 }
 
 /* ---------- 波狀龍閃（第二階段）：從場邊推過來，3 波、每波 2 條、每條 6 下 ----------
- * 圓碰到結晶就會引爆。解法「三穿一」：先站第 3 波的路線裡、離前兩波會引爆的結晶遠一點，前面打完再走到已經炸完的空地。 */
+ * 圓碰到結晶就會引爆（規則同第一階段）。解法「三穿一」：先站第 3 波的路線裡、離前兩波會引爆的結晶遠一點，前面打完再走到已經炸完的空地。 */
 function waveSide(towers, next) {
   homeBase = 'C';
   bossHome();
@@ -220,22 +301,9 @@ function waveSide(towers, next) {
         }
       }),
     );
-    // 每個結晶：第一次被圓碰到後 0.6 秒爆炸
-    crystals.forEach((cr) => {
-      const hits = ev.filter((e) => !e.cr && dist(e.c, cr) < EXA_R).map((e) => e.at);
-      if (hits.length) ev.push({ at: Math.min(...hits) + 0.6, c: cr, r: cr.r, cr });
-    });
-    ev.sort((a, b) => a.at - b.at);
-    const times = [...new Set(ev.map((e) => +e.at.toFixed(2)))];
-    for (const mg of [1, 0.7]) {
-      const haz = times.map((tm) => {
-        const now = ev.filter((e) => Math.abs(e.at - tm) < 0.02);
-        return (p) => now.some((e) => dist(p, e.c) < e.r + mg);
-      });
-      const path = planPath(times, haz, P(0, 0), P(0, 0));
-      if (path) return { ev, times, path };
-    }
-    return null;
+    const booms = crystalChain(crystals, ev);
+    const route = safeRoute(ev, booms, P(0, 0), P(0, 0));
+    return route && { ev, booms, ...route };
   };
   const m0 = pick([1, -1]);
   const sol = build(m0) || build(-m0);
@@ -249,13 +317,13 @@ function waveSide(towers, next) {
   animDoubleSlam(t1 + 8);
   // 起點的箭頭與編號
   sol.ev
-    .filter((e) => !e.cr && e.k === 0)
+    .filter((e) => e.k === 0)
     .forEach((e) => {
       omen(circleMesh(e.c.x, e.c.z, EXA_R, 0xff6a3a, 0.3), e.at - t);
       omen(floatLabel(String(e.w + 1), '#ffd0b0', S.x * 17.5, Math.max(-17, Math.min(17, e.c.z)) * 0.8, 1.5, 1.5), e.at - t);
     });
+  crystalBooms(sol.booms);
   sol.ev.forEach((e) => {
-    if (e.cr) return at(e.at, () => boomCrystal(e.cr));
     if (e.k) at(e.at - 1.1, () => state === 'running' && omen(circleMesh(e.c.x, e.c.z, EXA_R, 0xff6a3a, 0.22), 1.15));
     at(e.at, () => {
       if (state !== 'running') return;
