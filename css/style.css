@@ -246,6 +246,33 @@ button:focus-visible, select:focus-visible, input:focus-visible, summary:focus-v
   border-radius: 3px; padding: 0 4px;
 }
 
+/* ===== 暫停、失誤提示 ===== */
+#pauseBox {
+  bottom: calc(112px + env(safe-area-inset-bottom, 0px)); left: 50%; /* 不要蓋住上方的提示文字 */
+  transform: translateX(-50%);
+  width: min(320px, calc(100vw - 32px));
+  padding: 12px 16px; text-align: center; z-index: 8;
+}
+#pauseBox h3 { margin: 0; font-size: 18px; color: var(--gold); }
+#pauseBox p { margin: 4px 0 0; font-size: 12.5px; color: var(--mute); }
+#pauseBox .banner-actions { margin-top: 10px; }
+#miss {
+  right: max(16px, env(safe-area-inset-right, 0px));
+  bottom: calc(16px + env(safe-area-inset-bottom, 0px));
+  width: min(300px, calc(100vw - 32px));
+  pointer-events: none; text-align: right;
+}
+#missCount { font-size: 13px; font-weight: 700; color: var(--bad); text-shadow: 0 1px 3px #000; }
+#missLog { display: flex; flex-direction: column; gap: 6px; margin-top: 4px; }
+.miss {
+  background: rgba(60, 12, 22, 0.86); border-left: 3px solid var(--bad); border-radius: 4px;
+  padding: 6px 10px; text-align: left; font-size: 12.5px; line-height: 1.5;
+}
+.miss p { margin: 2px 0 0; }
+.miss-list { max-height: 32vh; overflow: auto; margin: 10px 0 0; padding: 0; list-style: none; text-align: left; }
+.miss-list li { padding: 6px 0; border-top: 1px solid rgba(255, 255, 255, 0.12); font-size: 13px; }
+#banner .miss-list p { margin: 2px 0 0; }
+
 /* ===== 我的狀態 ===== */
 #me {
   left: max(16px, env(safe-area-inset-left, 0px));
@@ -336,6 +363,7 @@ button:focus-visible, select:focus-visible, input:focus-visible, summary:focus-v
   .ttl { font-size: 20px; }
   #party { width: 140px; }
   #hotbar { bottom: calc(16px + env(safe-area-inset-bottom, 0px)); }
+  #miss { bottom: calc(92px + env(safe-area-inset-bottom, 0px)); }
 }
 @media (prefers-reduced-motion: reduce) { #flash { transition: none; } }
 
